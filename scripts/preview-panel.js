@@ -325,4 +325,25 @@ render(window.location.hash.replace('#', '') || ORDER[0]);
 
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.writeFileSync(outFile, html);
+
+// A raiz da prévia abre o painel direto (sem listagem de diretório).
+const indexFile = path.join(root, 'preview', 'index.html');
+fs.writeFileSync(
+  indexFile,
+  `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="0; url=panel.html">
+<title>VANTUS • Prévia do painel</title>
+<script>location.replace('panel.html');</script>
+</head>
+<body>
+<p>Abrindo o <a href="panel.html">painel de atendimento</a>…</p>
+</body>
+</html>
+`,
+);
+
 console.log(`✔ Pré-visualização gerada: ${path.relative(root, outFile)}`);
+console.log(`✔ Raiz da prévia: ${path.relative(root, indexFile)} → panel.html`);
