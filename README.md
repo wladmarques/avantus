@@ -27,11 +27,12 @@ exclusivo da equipe, controle administrativo completo e histórico persistente.
 ## Recursos implementados
 
 **Fila e atendimento**
-- Painel público em **Components V2**: card escuro com barra vermelha `#ff2200` (paleta da marca),
-  cabeçalho compacto, bloco de status (disponível/indisponível), indicadores em linha, faixa de
-  horário e botão **Entrar na fila** à direita — layout clássico em embed por configuração
-  (`panel_style`). Painel da equipe no mesmo esquema de cores. Prévias locais em
-  `npm run preview` (público + staff).
+- Painel público em **Components V2**: **um único card** com separadores — barra de destaque pelo
+  estado, cabeçalho com a marca da VANTUS (PNG), bloco de status com o relógio do estado, faixa
+  monoespaçada com os 4 indicadores (na fila, staffs disponíveis, em andamento, espera média),
+  horário e rodapé com **Entrar na Fila** e **Avaliar** alinhados à direita — layout clássico em
+  embed por configuração (`panel_style`). Painel da equipe no mesmo esquema de cores. Prévias
+  locais em `npm run preview` (público + staff).
 - Protocolo exclusivo (`#0001`), horário de entrada e posição calculada em tempo real.
 - Fila sincronizada com a voz **nos dois sentidos**: entrar na fila move para o canal de espera e
   entrar no canal de espera coloca na fila automaticamente (sair do canal remove da fila).

@@ -19,42 +19,66 @@ test('painel público moderno (Components V2) expõe indicadores e é atualizado
   assert.equal(message.payload.flags, 32768, 'usa MessageFlags.IsComponentsV2');
   assert.equal(message.payload.embeds, undefined, 'V2 não mistura embeds');
 
-  // Caixas empilhadas: status + três indicadores + rodapé. O Discord não
-  // permite aninhar containers, então cada caixa é um container irmão.
+  // Um único card com separadores: cabeçalho, status, indicadores, horário e
+  // rodapé vivem no mesmo container (a API não permite aninhar containers).
   const boxes = panelCards(message.payload).filter((box) => box.type === 17);
-  assert.equal(boxes.length, 3, 'status + corpo + rodapé');
+  assert.equal(boxes.length, 1, 'todas as informações em um card');
+  assert.ok(
+    boxes[0].components.some((c) => c.type === 14),
+    'separadores dividem as partes do card',
+  );
 
   const text = panelText(message.payload);
-  assert.match(text, /ATENDIMENTO \| VANTUS/);
-  assert.ok(!/🎧 🎧/.test(text), 'ícone do cabeçalho não duplica');
-  assert.ok(!text.includes('STATUS DA CENTRAL'), 'sem rótulo redundante acima da manchete');
+  assert.match(text, /## ATENDIMENTO \| VANTUS/);
+  assert.ok(!/🎧 ATENDIMENTO/.test(text), 'título sem emoji: a marca é a imagem do cabeçalho');
+  assert.match(text, /STATUS DA CENTRAL/, 'rótulo do bloco de status (como a referência)');
   assert.match(text, /AGUARDANDO STAFF/, 'sem staff: aguardando alguém da equipe');
-  assert.match(text, /-# NA FILA\n# 0/, 'indicador em caixa própria, número grande');
-  assert.match(text, /-# STAFFS DISPONÍVEIS\n# 0/);
-  assert.match(text, /-# EM ANDAMENTO\n# 0/);
-  assert.ok(!text.includes('ESPERA MÉDIA'), 'indicador de espera média removido do painel');
+  // Indicadores em faixa monoespaçada com colunas alinhadas.
+  const strip = (text.match(/```\n([\s\S]*?)```/) ?? [])[1];
+  assert.ok(strip, 'faixa de indicadores em bloco de código');
+  const [, stripLabels, stripValues] = strip.split('\n');
+  assert.deepEqual(stripLabels.split(/\s{3,}/), [
+    'NA FILA',
+    'STAFFS DISPONÍVEIS',
+    'EM ANDAMENTO',
+    'ESPERA MÉDIA',
+  ]);
+  assert.deepEqual(stripValues.trimEnd().split(/\s{3,}/), ['0', '0', '0', '0 min']);
   assert.match(text, /HORÁRIO DE ATENDIMENTO/);
   assert.match(text, /Seg–Sex/);
   assert.match(text, /12:00 às 02:00/);
   assert.match(text, /Fila por canal de voz/);
   assert.match(text, /Você será movido automaticamente/);
 
-  // A imagem do painel (relógio) viaja com a mensagem.
-  assert.equal(message.payload.files.length, 1);
-  assert.ok(message.payload.files[0].endsWith('central-sem-staff.png'), 'arte do estado atual');
+  // As imagens do painel (relógio do estado + marca do cabeçalho) viajam com a mensagem.
+  assert.equal(message.payload.files.length, 2);
+  assert.ok(
+    message.payload.files.some((file) => file.endsWith('central-sem-staff.png')),
+    'arte do estado atual',
+  );
+  assert.ok(
+    message.payload.files.some((file) => file.endsWith('central-headset.png')),
+    'marca do cabeçalho',
+  );
 
   // Visual limpo: botão principal + avaliação sempre acessível
   assert.deepEqual(panelButtonIds(message.payload), ['pub:join', 'pub:evaluate']);
 
-  // Cores: caixa de status pelo estado (âmbar sem staff) e rodapé na marca.
-  assert.equal(boxes[0].accent_color, 0xf0b429, 'status âmbar: aberta sem staff');
-  assert.equal(boxes.at(-1).accent_color, 0xff2200, 'rodapé na cor da marca (#ff2200)');
-  assert.equal(boxes[1].accent_color, undefined, 'o corpo (indicadores + horário) é neutro');
+  // Cor do card: barra pelo estado (âmbar aberta sem staff).
+  assert.equal(boxes[0].accent_color, 0xf0b429, 'âmbar: aberta sem staff');
 
   // O status usa o relógio grande à direita (section + thumbnail).
-  const statusSection = boxes[0].components.find((component) => component.type === 9);
+  const statusSection = boxes[0].components.find(
+    (component) =>
+      component.type === 9 && /^attachment:\/\/central-(fechada|sem-staff|disponivel)\.png$/.test(component.accessory?.media?.url ?? ''),
+  );
+  assert.ok(statusSection, 'seção de status com a thumbnail do relógio');
   assert.equal(statusSection.accessory.type, 11, 'acessório é a thumbnail do relógio');
-  assert.match(statusSection.accessory.media.url, /^attachment:\/\/central-.+\.png$/);
+  // O cabeçalho carrega a marca da VANTUS como acessório.
+  const headerSection = boxes[0].components.find(
+    (component) => component.type === 9 && component.accessory?.media?.url === 'attachment://central-headset.png',
+  );
+  assert.ok(headerSection, 'cabeçalho com a marca PNG');
 
   // Rodapé: texto à esquerda e botão principal à direita
   const footerSection = boxes.at(-1).components.find(
@@ -62,7 +86,7 @@ test('painel público moderno (Components V2) expõe indicadores e é atualizado
   );
   assert.ok(footerSection, 'seção com botão como accessory');
   assert.equal(footerSection.accessory.custom_id, 'pub:join');
-  assert.equal(footerSection.accessory.style, 2, 'botão na superfície neutra da paleta (Secondary)');
+  assert.equal(footerSection.accessory.style, 3, 'botão principal verde, como a referência (Success)');
   assert.equal(
     footerSection.accessory.disabled,
     true,
@@ -87,13 +111,19 @@ test('painel público moderno (Components V2) expõe indicadores e é atualizado
   );
   assert.equal(reopenedSection.accessory.disabled, false, 'com staff o botão volta a funcionar');
   assert.equal(reopenedBoxes[0].accent_color, 0x22c55e, 'status verde: disponível');
-  assert.ok(reopened.payload.files[0].endsWith('central-disponivel.png'), 'arte muda com o estado');
+  assert.ok(
+    reopened.payload.files.some((file) => file.endsWith('central-disponivel.png')),
+    'arte muda com o estado',
+  );
 
   await env.services.queue.join({ guildId: env.guildId, userId: '900000000000003001', displayName: 'Teste' });
   await env.services.panels.refresh(env.guildId);
 
   const updated = env.gateway.channelMessages.find((item) => item.id === message.id);
-  assert.match(panelText(updated.payload), /-# NA FILA\n# 1/);
+  const updatedStrip = (panelText(updated.payload).match(/```\n([\s\S]*?)```/) ?? [])[1];
+  assert.ok(updatedStrip, 'faixa de indicadores continua no card');
+  const [, , updatedValues] = updatedStrip.split('\n');
+  assert.equal(updatedValues.trimEnd().split(/\s{3,}/)[0], '1', 'NA FILA atualiza para 1');
 });
 
 test('status muda para DISPONÍVEL quando há staff livre', async (t) => {
@@ -215,5 +245,7 @@ test('painel indica central fechada fora do horário', async (t) => {
   assert.match(text, /CENTRAL FECHADA/, 'fechada pela administração');
   assert.match(text, /Fechada pela administração/);
   assert.match(text, /HORÁRIO DE ATENDIMENTO/);
-  assert.ok(!/[🟢🟡🔴]/u.test(text), 'sem emoji de status no painel público');
+  // O ponto de estado acompanha o rótulo STATUS DA CENTRAL (como a referência).
+  assert.match(text, /🔴 STATUS DA CENTRAL/, 'ponto vermelho do estado fechado');
+  assert.ok(!/NA FILA/.test(text), 'fora do horário não mostra os indicadores');
 });

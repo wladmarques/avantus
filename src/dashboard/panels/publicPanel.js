@@ -3,14 +3,15 @@
 /**
  * Painel público da central.
  *
- * Layout `modern` (Components V2): um único container escuro com barra de
- * destaque laranja, cabeçalho compacto, bloco de status, indicadores, faixa de
- * horário e rodapé com o botão "Entrar na Fila" à direita.
+ * Layout `modern` (Components V2): **um único card** com separadores —
+ * cabeçalho (marca + título + contexto), bloco de status com o relógio do
+ * estado à direita, faixa monoespaçada com os 4 indicadores, horário e o
+ * rodapé com os botões alinhados à direita.
  *
  * Limitação da API do Discord: containers não podem ser aninhados nem
- * organizados em colunas — por isso os 4 indicadores aparecem em uma linha
- * compacta em vez de 4 cards lado a lado (o layout de referência completo está
- * disponível em `npm run preview:panel`).
+ * organizados em colunas — por isso os indicadores viram uma faixa em bloco
+ * de código monoespaçado (colunas alinhadas) em vez de 4 cards lado a lado (o
+ * layout de referência completo está disponível em `npm run preview:panel`).
  *
  * Layout `classic`: embed tradicional (fallback automático).
  *
@@ -45,6 +46,10 @@ const thumbnail = (url, description) => ({ type: 11, media: { url }, description
  */
 const ART_DIR = path.join(__dirname, '..', '..', '..', 'assets');
 const ART = {
+  headset: {
+    file: 'central-headset.png',
+    description: 'Marca da VANTUS: fone de ouvido na cor da identidade visual',
+  },
   fechada: { file: 'central-fechada.png', description: 'Relógio vermelho: fora do horário de atendimento' },
   semStaff: { file: 'central-sem-staff.png', description: 'Relógio âmbar: central aberta, sem staff disponível' },
   disponivel: { file: 'central-disponivel.png', description: 'Relógio verde: equipe disponível para atender' },
@@ -78,6 +83,29 @@ function titleWithIcon(title) {
   // Mantém o emoji do título quando ele já começa com um.
   const startsWithEmoji = /^[\p{Extended_Pictographic}]/u.test(value);
   return startsWithEmoji ? value : `🎧 ${value}`;
+}
+
+/**
+ * Título do card no layout moderno, **sem emoji**: a marca (PNG do fone) entra
+ * como acessório à direita e o emoji duplicaria o ícone.
+ */
+function headerTitle(title) {
+  const value = String(title || BRAND.title).trim();
+  const withoutIcon = value.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/u, '').trim();
+  return withoutIcon || value;
+}
+
+/**
+ * Faixa dos indicadores em bloco de código monoespaçado.
+ *
+ * O Discord V2 não tem colunas, então rótulo e valor são alinhados em colunas
+ * de largura fixa dentro de um code block — a leitura de uma linha só, como na
+ * referência, com um tracejo no topo de cada coluna.
+ */
+function metricsStrip({ labels, values }) {
+  const widths = labels.map((label, index) => Math.max(label.length, values[index].length));
+  const row = (cells) => cells.map((cell, index) => cell.padEnd(widths[index])).join('   ').trimEnd();
+  return ['```', row(widths.map(() => '▬▬▬▬▬')), row(labels), row(values), '```'].join('\n');
 }
 
 /** Agrupa dias consecutivos com o mesmo horário: "Seg–Sex: 12:00 às 02:00". */
@@ -149,7 +177,7 @@ function statusInfo({ open, availableStaff, nextOpen, manual = false }) {
 }
 
 /**
- * Layout moderno (Components V2).
+ * Layout moderno (Components V2): **um único card**, dividido por separadores.
  * @returns {{payload: object, format: 'v2'}}
  */
 function buildPublicPanelV2({ settings, state, schedule, now = new Date() }) {
@@ -169,6 +197,13 @@ function buildPublicPanelV2({ settings, state, schedule, now = new Date() }) {
       : 'central fechada'
     : 'sem staff em serviço';
 
+  // Contexto do cabeçalho (muda com o estado, como na referência).
+  const subtitle = !open
+    ? 'A fila está fechada; confira o horário de atendimento e tente novamente quando reabrir.'
+    : available > 0
+      ? 'Use a ação abaixo para entrar na fila e aguarde as atualizações.'
+      : 'Nenhum staff está disponível agora; sua solicitação aguardará a disponibilidade da equipe.';
+
   // A entrada na fila exige estar no canal de voz de espera.
   const waitChannel = settings.wait_channel_id
     ? `Entre em <#${settings.wait_channel_id}> e clique no botão para entrar na fila. `
@@ -179,45 +214,54 @@ function buildPublicPanelV2({ settings, state, schedule, now = new Date() }) {
     .slice(0, 3)
     .map((entry) => `-# ${entry.range}: ${entry.label}`);
 
-  const art = statusArt({ open, availableStaff: available });
+  // Espera média: previsão enquanto há fila (média histórica como alternativa);
+  // com a fila vazia o modelo mostra 0.
+  const waitSeconds =
+    state.waiting.length > 0
+      ? Number(settings.estimateWaitSeconds) ||
+        (state.avgWaitSamples > 0 ? state.avgWaitSeconds : 0)
+      : 0;
+  const espera = waitSeconds > 0 ? formatDuration(waitSeconds) : '0 min';
 
-  /**
-   * Caixa de indicador: rótulo pequeno em cima, número grande embaixo.
-   *
-   * A referência mostra os quatro indicadores lado a lado; a API do Discord não
-   * tem colunas (containers não podem ser aninhados nem dividir a linha), então
-   * os três ficam **no mesmo bloco**, um abaixo do outro — é o mais próximo
-   * possível de "um agrupamento de indicadores" em vez de três caixas soltas.
-   */
-  const metric = (label, value) => text([`-# ${label}`, `# ${value}`].join('\n'));
+  const indicators = metricsStrip({
+    labels: ['NA FILA', 'STAFFS DISPONÍVEIS', 'EM ANDAMENTO', 'ESPERA MÉDIA'],
+    values: [
+      String(state.waiting.length),
+      String(available),
+      String(state.serving.length),
+      espera,
+    ],
+  });
+
+  const art = statusArt({ open, availableStaff: available });
+  const stateColor = open && available > 0 ? COLORS.SUCCESS : open ? COLORS.WARNING : COLORS.ACCENT;
 
   const components = [
-    // Caixa de status: título, estado (com o relógio à direita) e a nota.
-    card(open && available > 0 ? COLORS.SUCCESS : open ? COLORS.WARNING : COLORS.ACCENT, [
-      text(`## ${titleWithIcon(settings.message_panel_title)}`),
-      // Título grande, estado em destaque e a nota de apoio — sem rótulo
-      // intermediário, que só repetia o que a manchete já diz.
+    card(stateColor, [
+      // Cabeçalho: título + contexto à esquerda, a marca da VANTUS à direita.
       section(
-        [text(`# ${status.headline}`), text(`-# ${status.note}`)],
+        [text(`## ${headerTitle(settings.message_panel_title)}`), text(`-# ${subtitle}`)],
+        thumbnail(`attachment://${ART.headset.file}`, ART.headset.description),
+      ),
+      separator(2, false),
+
+      // Estado atual com o relógio do estado à direita.
+      section(
+        [
+          text(`-# ${status.indicator} STATUS DA CENTRAL`),
+          text(`# ${status.headline}`),
+          text(`-# ${status.note}`),
+        ],
         thumbnail(`attachment://${art.file}`, art.description),
       ),
-    ]),
 
-    // Corpo: indicadores e horário no mesmo bloco (fechada, só o horário).
-    card(null, [
-      ...(open
-        ? [
-            metric('NA FILA', state.waiting.length),
-            metric('STAFFS DISPONÍVEIS', available),
-            metric('EM ANDAMENTO', state.serving.length),
-            separator(1),
-          ]
-        : []),
+      // Indicadores (só com a fila aberta) + horário no mesmo bloco.
+      ...(open ? [separator(1, false), text(indicators)] : []),
+      separator(1, false),
       text(['-# **HORÁRIO DE ATENDIMENTO**', ...scheduleLines].join('\n')),
-    ]),
 
-    // Rodapé: texto à esquerda, botão à direita.
-    card(COLORS.ACCENT, [
+      // Rodapé: dois botões alinhados à direita, um por linha de contexto.
+      separator(2, true),
       section(
         [
           text('**🎧 Fila por canal de voz**'),
@@ -225,18 +269,18 @@ function buildPublicPanelV2({ settings, state, schedule, now = new Date() }) {
             `-# ${waitChannel}Você será movido automaticamente quando houver staff disponível. ${exitNote}`,
           ),
         ],
-        button('pub:join', 'Entrar na Fila', 2, '🎟️', !canJoin),
+        button('pub:join', 'Entrar na Fila', 3, '🎟️', !canJoin),
       ),
       text(
         canJoin
           ? '-# Só é possível entrar na fila estando no canal de voz de espera. `/sair` desiste da fila e `/posicao` mostra a sua posição.'
           : `-# Entrada na fila indisponível: ${unavailableNote}.`,
       ),
-      // Avaliação sempre acessível (mesmo com a DM fechada)
-      {
-        type: 1,
-        components: [button('pub:evaluate', 'Avaliar atendimento', 2)],
-      },
+      // Avaliação sempre acessível (mesmo com a DM fechada).
+      section(
+        [text('-# Depois de atendido, avalie o atendimento para manter a nota da equipe.')],
+        button('pub:evaluate', 'Avaliar atendimento', 2),
+      ),
     ]),
   ];
 
@@ -245,9 +289,9 @@ function buildPublicPanelV2({ settings, state, schedule, now = new Date() }) {
     payload: {
       flags: COMPONENTS_V2_FLAG,
       components,
-      // A arte viaja junto com a mensagem (`attachment://`). Precisa ser
-      // reenviada a cada edição, senão o Discord remove o anexo.
-      files: [statusArtPath(art)],
+      // As artes viajam com a mensagem (`attachment://`). Precisam ser
+      // reenviadas a cada edição, senão o Discord remove os anexos.
+      files: [statusArtPath(art), statusArtPath(ART.headset)],
     },
   };
 }
@@ -328,4 +372,6 @@ module.exports = {
   describeScheduleCompact,
   statusInfo,
   titleWithIcon,
+  headerTitle,
+  metricsStrip,
 };
