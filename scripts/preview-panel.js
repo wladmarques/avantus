@@ -164,6 +164,21 @@ const html = `<!doctype html>
   .section .md { min-width: 0; }
   .thumb { width: 96px; height: 96px; flex: 0 0 96px; }
   .sep { height: 1px; background: var(--line); margin: 14px 0; }
+
+  /* Faixa de indicadores: bloco de código monoespaçado (colunas alinhadas) */
+  .code {
+    background: #1f2023;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin: 4px 0;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--text);
+    overflow-x: auto;
+    white-space: pre;
+  }
   .space { height: 12px; }
 
   .btn {
@@ -202,7 +217,8 @@ const html = `<!doctype html>
   <div class="note">
     Renderizado a partir do <strong>payload real</strong> de Components V2 (container, section,
     text display, separator e botão) com as artes de <code>assets/</code>. No Discord o resultado é
-    este: um container por caixa, porque a API não permite aninhar containers.
+    este: <strong>um único card com separadores</strong> — a API não permite aninhar containers nem
+    colunas, então os indicadores ficam em uma faixa monoespaçada com colunas alinhadas.
   </div>
 </div>
 <script>
@@ -237,6 +253,13 @@ function markdown(content) {
 
 function renderComponent(component, model) {
   if (component.type === 10) {
+    if (component.content.startsWith('\`\`\`')) {
+      const code = component.content
+        .slice(3)
+        .replace(/^\\n/, '')
+        .replace(/\\n\`\`\`$/, '');
+      return \`<pre class="code">\${esc(code)}</pre>\`;
+    }
     return \`<div class="md">\${markdown(component.content)}</div>\`;
   }
   if (component.type === 14) {
@@ -302,4 +325,25 @@ render(window.location.hash.replace('#', '') || ORDER[0]);
 
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.writeFileSync(outFile, html);
+
+// A raiz da prévia abre o painel direto (sem listagem de diretório).
+const indexFile = path.join(root, 'preview', 'index.html');
+fs.writeFileSync(
+  indexFile,
+  `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="0; url=panel.html">
+<title>VANTUS • Prévia do painel</title>
+<script>location.replace('panel.html');</script>
+</head>
+<body>
+<p>Abrindo o <a href="panel.html">painel de atendimento</a>…</p>
+</body>
+</html>
+`,
+);
+
 console.log(`✔ Pré-visualização gerada: ${path.relative(root, outFile)}`);
+console.log(`✔ Raiz da prévia: ${path.relative(root, indexFile)} → panel.html`);

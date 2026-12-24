@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * Gera as artes do painel da central (relógio grande ao lado do status).
+ * Gera as artes do painel da central (relógio grande ao lado do status e a
+ * marca de fone de ouvido do cabeçalho).
  *
  *   npm run art   →  assets/central-*.png
  *
@@ -27,6 +28,9 @@ const VARIANTS = {
   'central-sem-staff': [0xf0, 0xb4, 0x29], // âmbar: aberta, mas ninguém em serviço
   'central-disponivel': [0x22, 0xc5, 0x5e], // verde: pronto para atender
 };
+
+/** Marca do cabeçalho: fone de ouvido na cor da identidade da VANTUS. */
+const HEADSET_COLOR = [0xff, 0x22, 0x00]; // #ff2200
 
 /* -------------------------------------------------------------------------- */
 /* Desenho (campos de distância: a borda já sai suave, sem serrilhado)         */
@@ -95,6 +99,78 @@ function drawClock([r, g, b]) {
   return pixels;
 }
 
+/** Cobertura de um arco circular com pontas arredondadas (0° = topo, horário). */
+function arcCoverage(px, py, cx, cy, radius, thickness, startDeg, endDeg) {
+  const dx = px - cx;
+  const dy = py - cy;
+  const distance = Math.hypot(dx, dy);
+  const angle = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+  const span = (endDeg - startDeg + 360) % 360;
+  const offset = (angle - startDeg + 360) % 360;
+
+  let gap;
+  if (offset <= span) {
+    gap = Math.abs(distance - radius);
+  } else {
+    // Fora do arco: a distância vale até o centro da ponta (cap) mais próxima.
+    const point = (deg) => ({
+      x: cx + radius * Math.sin((deg * Math.PI) / 180),
+      y: cy - radius * Math.cos((deg * Math.PI) / 180),
+    });
+    const a = point(startDeg);
+    const b = point(endDeg);
+    gap = Math.min(Math.hypot(px - a.x, py - a.y), Math.hypot(px - b.x, py - b.y));
+  }
+  return clamp01(thickness / 2 + 0.5 - gap);
+}
+
+/** Cobertura de um retângulo arredondado (caixa dos auriculares). */
+function roundedBoxCoverage(px, py, bx, by, hx, hy, radius) {
+  const qx = Math.abs(px - bx) - (hx - radius);
+  const qy = Math.abs(py - by) - (hy - radius);
+  const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+  const inside = Math.min(Math.max(qx, qy), 0);
+  return clamp01(0.5 - (outside + inside - radius));
+}
+
+/**
+ * Marca do cabeçalho: fone de desenho minimalista (arco + dois auriculares).
+ * Mesma técnica do relógio: formas chapadas em uma cor sobre fundo transparente.
+ */
+function drawHeadset([r, g, b]) {
+  const pixels = Buffer.alloc(SIZE * SIZE * 4);
+  const cx = SIZE / 2;
+  const cy = SIZE / 2;
+  const bandRadius = 96;
+  const bandThickness = 16;
+  // Arco de 246° a 114° (passando pelo topo): cobre ~220°, como uma cabeça.
+  const start = 246;
+  const end = 114;
+  const cap = (deg) => ({
+    x: cx + bandRadius * Math.sin((deg * Math.PI) / 180),
+    y: cy - bandRadius * Math.cos((deg * Math.PI) / 180) + 15,
+  });
+  const left = cap(start);
+  const right = cap(end);
+
+  for (let y = 0; y < SIZE; y += 1) {
+    for (let x = 0; x < SIZE; x += 1) {
+      const px = x + 0.5;
+      const py = y + 0.5;
+      let alpha = arcCoverage(px, py, cx, cy, bandRadius, bandThickness, start, end);
+      alpha = Math.max(alpha, roundedBoxCoverage(px, py, left.x, left.y, 16, 30, 14));
+      alpha = Math.max(alpha, roundedBoxCoverage(px, py, right.x, right.y, 16, 30, 14));
+
+      const offset = (y * SIZE + x) * 4;
+      pixels[offset] = r;
+      pixels[offset + 1] = g;
+      pixels[offset + 2] = b;
+      pixels[offset + 3] = Math.round(clamp01(alpha) * 255);
+    }
+  }
+  return pixels;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Codificador PNG (8 bits, RGBA, sem filtro — formas chapadas comprimem bem)  */
 /* -------------------------------------------------------------------------- */
@@ -158,9 +234,14 @@ function main() {
     fs.writeFileSync(file, png);
     console.log(`✔ ${path.relative(root, file)} • ${(png.length / 1024).toFixed(1)} KB`);
   }
+
+  const headset = encodePng(drawHeadset(HEADSET_COLOR), SIZE, SIZE);
+  const headsetFile = path.join(outDir, 'central-headset.png');
+  fs.writeFileSync(headsetFile, headset);
+  console.log(`✔ ${path.relative(root, headsetFile)} • ${(headset.length / 1024).toFixed(1)} KB`);
   console.log('\nArtes geradas. Elas entram no pacote de deploy automaticamente.');
 }
 
 if (require.main === module) main();
 
-module.exports = { VARIANTS, SIZE, encodePng, drawClock };
+module.exports = { VARIANTS, HEADSET_COLOR, SIZE, encodePng, drawClock, drawHeadset };

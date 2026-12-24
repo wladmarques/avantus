@@ -240,30 +240,38 @@ Todos os painéis e botões usam a mesma paleta (fonte única: `src/config/theme
 
 ## Estilo do painel público
 
-O painel público usa **Components V2** (`panel_style=modern`) em **três caixas**:
+O painel público usa **Components V2** (`panel_style=modern`) em **um único card**, dividido por
+separadores:
 
-| Ordem | Caixa | Conteúdo |
+| Ordem | Bloco | Conteúdo |
 | --- | --- | --- |
-| 1 | **status** | cabeçalho 🎧 + título, manchete grande do estado e o **relógio** à direita |
-| 2 | **corpo** | *NA FILA*, *STAFFS DISPONÍVEIS* e *EM ANDAMENTO* (rótulo pequeno + número grande), uma linha divisória e o *HORÁRIO DE ATENDIMENTO* |
-| 3 | **rodapé** | *Fila por canal de voz* + botão **Entrar na Fila**, a dica de `/sair` `/posicao` e o botão de avaliação |
+| 1 | **cabeçalho** | título do painel + contexto do estado à esquerda, a **marca da VANTUS** (fone em PNG) à direita |
+| 2 | **status** | ponto + `STATUS DA CENTRAL`, manchete grande do estado e o **relógio** do estado à direita |
+| 3 | **indicadores** | faixa monoespaçada com *NA FILA*, *STAFFS DISPONÍVEIS*, *EM ANDAMENTO* e *ESPERA MÉDIA* em 4 colunas alinhadas (tracejo no topo de cada coluna) |
+| 4 | **horário** | *HORÁRIO DE ATENDIMENTO* com os intervalos do período |
+| 5 | **rodapé** | *Fila por canal de voz* + botão **Entrar na Fila**, a dica de `/sair` `/posicao` e o botão de avaliação — **os dois botões alinhados à direita**, um por linha de contexto |
 
-- As manchetes são **só o estado** — sem repetir "ATENDIMENTO", que já está no título da caixa:
+- O **contexto do cabeçalho** muda com o estado: `Use a ação abaixo...` (disponível),
+  `Nenhum staff está disponível agora...` (aberta sem staff) e `A fila está fechada...` (fechada).
+- As manchetes são **só o estado** — sem repetir "ATENDIMENTO", que já está no título do card:
   **DISPONÍVEL** (verde), **AGUARDANDO STAFF** (âmbar, fila aberta sem ninguém em serviço),
   **FORA DO HORÁRIO** (vermelho, fora da escala) e **CENTRAL FECHADA** (fechada pela administração).
   A nota de apoio não repete a manchete (`Reabre hoje às 12:00`, `1 staff pronto para atender`).
-- **Fora do horário** os indicadores **não aparecem**: o corpo mostra só o horário.
-- A barra da caixa de status acompanha o estado. O corpo é caixa neutra (sem barra) e o rodapé fica
-  sempre em `#ff2200`.
-- O **relógio** é uma arte PNG enviada junto com a mensagem (`assets/central-*.png`, geradas por
-  `npm run art`) e exibida como acessório da seção — no Discord não existe largura de imagem
-  configurável, então o tamanho é o do arquivo.
-- A espera média continua fora do painel (os números ficam em `/estatisticas`).
+- **Fora do horário** os indicadores **não aparecem**: o card mostra só o horário.
+- A **barra do card** acompanha o estado: verde (disponível), âmbar (aberta sem staff) e vermelho
+  da marca `#ff2200` (fechada).
+- A **espera média** mostra a previsão enquanto há fila (`estimateWaitSeconds`) e `0 min` com a
+  fila vazia; o histórico completo continua em `/estatisticas`.
+- As **artes PNG** (`assets/central-*.png`, geradas por `npm run art`) viajam com a mensagem: o
+  **relógio** do estado na seção de status e a **marca do fone** no cabeçalho, ambas em paleta
+  VANTUS (vermelho `#ff2200` sobre preto). No Discord não existe largura de imagem configurável,
+  então o tamanho é o do arquivo.
 
 > **Limitação da API do Discord:** containers **não podem ser aninhados** e não existe layout em
-> colunas — os indicadores não podem ficar lado a lado como nos cards da referência. Eles ficam no
-> mesmo bloco, um abaixo do outro, que é o mais próximo possível. A prévia em
-> `npm run preview:panel` é renderizada a partir do payload real do painel.
+> colunas — os 4 indicadores não podem ficar em 4 cards lado a lado como na referência. A solução
+> é uma **faixa em bloco de código monoespaçado**, com rótulo e valor alinhados por coluna, que
+> preserva a leitura de uma linha só. A prévia em `npm run preview:panel` é renderizada a partir
+> do payload real do painel.
 
 Prévias locais (abrem no navegador, com os dois painéis):
 
